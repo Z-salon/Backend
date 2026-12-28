@@ -132,8 +132,10 @@ model User {
   recordedPayments         AppointmentPayment[]       @relation("AppointmentPaymentRecordedBy")
   confirmedAppointments    Appointment[]              @relation("AppointmentConfirmedBy")
   reviewedRefunds          RefundRequest[]           @relation("RefundReviewedBy")
-  completedRefunds         RefundRequest[]           @relation("RefundCompletedBy")
-  createdExpenses          Expense[]                 @relation("ExpenseCreatedBy")
+  completedRefunds         RefundRequest[]            @relation("RefundCompletedBy")
+  createdExpenses          Expense[]                  @relation("ExpenseCreatedBy")
+  telegramConnection       TelegramConnection?
+  telegramConnectionTokens TelegramConnectionToken[]
 
   @@index([phone])
   @@index([status])
@@ -1584,4 +1586,57 @@ model Expense {
   @@index([expenseDate])
   @@index([businessId, expenseDate])
   @@index([branchId, expenseDate])
+}
+
+// ==========================================================
+// Telegram Account Connection
+// ==========================================================
+
+enum TelegramConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+}
+
+/// Centralized Telegram account link bound to a Z-Salon User identity.
+/// Owners, staff, and customers all authenticate as User records, so a single
+/// connection per User supports all three roles and multi-salon memberships.
+///
+/// NOTE: The database migration additionally defines a partial unique index
+/// `TelegramConnection_active_telegramUserId_key` on `("telegramUserId") WHERE
+/// "status" = 'CONNECTED'` so a Telegram numeric user ID can be actively linked
+/// to at most one Z-Salon User while preserving disconnected history.
+model TelegramConnection {
+  id             String                   @id @default(uuid())
+  userId         String                   @unique
+  telegramUserId String
+  telegramChatId String
+  status         TelegramConnectionStatus @default(CONNECTED)
+  connectedAt    DateTime                 @default(now())
+  disconnectedAt DateTime?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([telegramUserId])
+  @@index([status])
+  @@index([telegramChatId])
+}
+
+/// Single-use, short-lived (10 min) opaque connection token for linking a
+/// Telegram account via bot deep link. Only the SHA-256 hash is persisted.
+model TelegramConnectionToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, usedAt, revokedAt])
+  @@index([expiresAt])
 }

@@ -22,6 +22,7 @@ import publicFeedbackRoutes from '../modules/feedback/routes/public-feedback.rou
 import adminFeedbackRoutes from '../modules/feedback/routes/admin-feedback.routes';
 import expenseRoutes from '../modules/finance/routes/expense.routes';
 import financeReportRoutes from '../modules/finance/routes/finance-report.routes';
+import telegramRoutes from '../modules/telegram/routes/telegram.routes';
 import { config } from '../config/env';
 
 const router = Router();
@@ -49,6 +50,7 @@ router.use(`/feedback`, publicFeedbackRoutes);
 router.use(`/`, adminFeedbackRoutes);
 router.use(`/`, financeReportRoutes);
 router.use(`/`, expenseRoutes);
+router.use(`/telegram`, telegramRoutes);
 
 /**
  * @openapi

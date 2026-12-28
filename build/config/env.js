@@ -49,6 +49,15 @@ const envSchema = zod_1.z.object({
     /// Optional stable worker identifier used for claim/lease logging.
     REMINDER_WORKER_ID: zod_1.z.string().optional(),
     CLOUDINARY_URL: zod_1.z.string().optional(),
+    // Centralized Telegram Bot integration (optional so environments without
+    // Telegram configured continue to boot; Telegram endpoints return 503 if unset).
+    TELEGRAM_BOT_TOKEN: zod_1.z.string().optional().default(''),
+    TELEGRAM_BOT_USERNAME: zod_1.z.string().optional().default(''),
+    TELEGRAM_WEBHOOK_SECRET: zod_1.z.string().optional().default(''),
+    TELEGRAM_WEBHOOK_URL: zod_1.z.string().optional().default(''),
+    TELEGRAM_TOKEN_EXPIRES_IN_MINUTES: zod_1.z.coerce.number().int().min(1).max(60).default(10),
+    TELEGRAM_CONNECT_RATE_LIMIT_MAX: zod_1.z.coerce.number().int().min(1).max(100).default(5),
+    TELEGRAM_CONNECT_RATE_LIMIT_WINDOW_MINUTES: zod_1.z.coerce.number().int().min(1).max(60).default(10),
 });
 let env;
 try {
@@ -129,4 +138,13 @@ exports.config = {
     isProduction: env.NODE_ENV === 'production',
     isDevelopment: env.NODE_ENV === 'development',
     cloudinaryUrl: env.CLOUDINARY_URL,
+    telegram: {
+        botToken: env.TELEGRAM_BOT_TOKEN.trim(),
+        botUsername: env.TELEGRAM_BOT_USERNAME.trim().replace(/^@/, ''),
+        webhookSecret: env.TELEGRAM_WEBHOOK_SECRET.trim(),
+        webhookUrl: env.TELEGRAM_WEBHOOK_URL.trim(),
+        tokenExpiresInMinutes: env.TELEGRAM_TOKEN_EXPIRES_IN_MINUTES,
+        connectRateLimitMax: env.TELEGRAM_CONNECT_RATE_LIMIT_MAX,
+        connectRateLimitWindowMinutes: env.TELEGRAM_CONNECT_RATE_LIMIT_WINDOW_MINUTES,
+    },
 };

@@ -27,6 +27,7 @@ const public_feedback_routes_1 = __importDefault(require("../modules/feedback/ro
 const admin_feedback_routes_1 = __importDefault(require("../modules/feedback/routes/admin-feedback.routes"));
 const expense_routes_1 = __importDefault(require("../modules/finance/routes/expense.routes"));
 const finance_report_routes_1 = __importDefault(require("../modules/finance/routes/finance-report.routes"));
+const telegram_routes_1 = __importDefault(require("../modules/telegram/routes/telegram.routes"));
 const router = (0, express_1.Router)();
 router.use(`/auth`, auth_routes_1.default);
 router.use(`/`, invitation_routes_1.default);
@@ -51,6 +52,7 @@ router.use(`/feedback`, public_feedback_routes_1.default);
 router.use(`/`, admin_feedback_routes_1.default);
 router.use(`/`, finance_report_routes_1.default);
 router.use(`/`, expense_routes_1.default);
+router.use(`/telegram`, telegram_routes_1.default);
 /**
  * @openapi
  * /health:
