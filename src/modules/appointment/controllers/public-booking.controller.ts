@@ -39,17 +39,20 @@ export class PublicBookingController {
   async submitPublicReceipt(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { businessId, appointmentId } = req.params;
-      const { verificationToken, paymentMethodId, submittedAmount, receiptImageUrl, receiptImagePublicId, customerNote } = req.body;
+      const { verificationToken, paymentMethodId, submittedAmount, receiptImageUrl, receiptImagePublicId, receiptUrl, customerNote } = req.body;
 
       const receipt = await publicBookingService.submitPublicReceipt(businessId, appointmentId, {
         paymentMethodId,
         submittedAmount,
         receiptImageUrl,
         receiptImagePublicId,
+        receiptUrl,
         customerNote,
       });
 
-      res.status(201).json(successResponse('Receipt submitted for verification', receipt));
+      const state = (receipt as any)?.verificationState as string | undefined;
+      const statusCode = state === 'VERIFICATION_PENDING' ? 202 : 201;
+      res.status(statusCode).json(successResponse('Receipt submitted for verification', receipt));
     } catch (error) {
       next(error);
     }

@@ -58,6 +58,14 @@ const envSchema = zod_1.z.object({
     TELEGRAM_TOKEN_EXPIRES_IN_MINUTES: zod_1.z.coerce.number().int().min(1).max(60).default(10),
     TELEGRAM_CONNECT_RATE_LIMIT_MAX: zod_1.z.coerce.number().int().min(1).max(100).default(5),
     TELEGRAM_CONNECT_RATE_LIMIT_WINDOW_MINUTES: zod_1.z.coerce.number().int().min(1).max(60).default(10),
+    // links.et payment receipt verification (optional at boot; required when
+    // automated verification is enabled).
+    LINKS_ET_API_KEY: zod_1.z.string().optional().default(''),
+    LINKS_ET_BASE_URL: zod_1.z.string().optional().default('https://links.et'),
+    LINKS_ET_WEBHOOK_SECRET: zod_1.z.string().optional().default(''),
+    LINKS_ET_WEBHOOK_URL: zod_1.z.string().optional().default(''),
+    LINKS_ET_TIMEOUT_MS: zod_1.z.coerce.number().int().min(1000).max(60000).default(15000),
+    LINKS_ET_WAIT_MS: zod_1.z.coerce.number().int().min(0).max(30000).default(10000),
 });
 let env;
 try {
@@ -146,5 +154,13 @@ exports.config = {
         tokenExpiresInMinutes: env.TELEGRAM_TOKEN_EXPIRES_IN_MINUTES,
         connectRateLimitMax: env.TELEGRAM_CONNECT_RATE_LIMIT_MAX,
         connectRateLimitWindowMinutes: env.TELEGRAM_CONNECT_RATE_LIMIT_WINDOW_MINUTES,
+    },
+    linksEt: {
+        apiKey: env.LINKS_ET_API_KEY.trim(),
+        baseUrl: env.LINKS_ET_BASE_URL.trim().replace(/\/$/, ''),
+        webhookSecret: env.LINKS_ET_WEBHOOK_SECRET.trim(),
+        webhookUrl: env.LINKS_ET_WEBHOOK_URL.trim(),
+        timeoutMs: env.LINKS_ET_TIMEOUT_MS,
+        waitMs: env.LINKS_ET_WAIT_MS,
     },
 };

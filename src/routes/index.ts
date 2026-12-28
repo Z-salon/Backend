@@ -18,6 +18,7 @@ import customerAppointmentRoutes from '../modules/customer/routes/customer-appoi
 import publicBookingRoutes from '../modules/appointment/routes/public-booking.routes';
 import customerConfirmationRoutes from '../modules/appointment/routes/customer-confirmation.routes';
 import refundRequestRoutes from '../modules/payment/routes/refund-request.routes';
+import linksWebhookRoutes from '../modules/payment/routes/links-webhook.routes';
 import publicFeedbackRoutes from '../modules/feedback/routes/public-feedback.routes';
 import adminFeedbackRoutes from '../modules/feedback/routes/admin-feedback.routes';
 import expenseRoutes from '../modules/finance/routes/expense.routes';
@@ -46,6 +47,7 @@ router.use(`/customer`, customerAppointmentRoutes);
 router.use(`/public`, publicBookingRoutes);
 router.use(`/public`, customerConfirmationRoutes);
 router.use(`/`, refundRequestRoutes);
+router.use(`/payments`, linksWebhookRoutes);
 router.use(`/feedback`, publicFeedbackRoutes);
 router.use(`/`, adminFeedbackRoutes);
 router.use(`/`, financeReportRoutes);

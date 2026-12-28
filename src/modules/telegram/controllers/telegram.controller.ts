@@ -49,6 +49,7 @@ export class TelegramController {
       const secretHeader = req.get('x-telegram-bot-api-secret-token');
 
       if (!telegramConnectionService.verifyWebhookSecret(secretHeader)) {
+        console.warn('⚠️ Rejected Telegram webhook request: invalid or missing secret token');
         throw new ApiError(
           401,
           'Invalid Telegram webhook secret',
@@ -57,7 +58,12 @@ export class TelegramController {
       }
 
       const update = telegramUpdateSchema.parse(req.body);
-      await telegramConnectionService.handleWebhookUpdate(update);
+      const result = await telegramConnectionService.handleWebhookUpdate(update);
+      console.log('📨 Telegram webhook processed:', {
+        updateId: update.update_id,
+        handled: result.handled,
+        outcome: result.outcome,
+      });
 
       // Return 200 for authenticated updates so Telegram does not infinitely retry
       // user-level errors such as expired or invalid tokens.

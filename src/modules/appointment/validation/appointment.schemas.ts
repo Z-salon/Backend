@@ -58,6 +58,7 @@ export const publicReceiptSchema = z.object({
   submittedAmount: z.number().positive().optional(),
   receiptImageUrl: z.string().url('A valid receipt image URL is required'),
   receiptImagePublicId: z.string().min(1, 'Receipt image public ID is required'),
+  receiptUrl: z.string().url('A valid receipt verification URL is required').optional(),
   customerNote: z.string().max(1000).optional(),
 });
 

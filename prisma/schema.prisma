@@ -1121,6 +1121,7 @@ model RefundRequest {
 
 enum PaymentVerificationStatus {
   PENDING
+  MANUAL_REVIEW
   APPROVED
   REJECTED
 }
@@ -1160,12 +1161,19 @@ model PaymentReceipt {
   receiptImagePublicId String?
   customerNote         String?
   status               PaymentVerificationStatus @default(PENDING)
-  rejectionReason  String?
-  submittedAt      DateTime                  @default(now())
-  reviewedAt       DateTime?
-  reviewedById     String?
-  createdAt        DateTime                  @default(now())
-  updatedAt        DateTime                  @updatedAt
+  rejectionReason        String?
+  submittedAt            DateTime                  @default(now())
+  reviewedAt             DateTime?
+  reviewedById           String?
+  // links.et automated prepayment verification fields (all additive & nullable)
+  linksRequestId         String?                   @unique
+  linksProviderKey       String?
+  verifiedTransactionRef String?                   @unique
+  verifiedAt             DateTime?
+  lastWebhookEventId     String?                   @unique
+  verificationMetadata   Json?
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
 
   appointment      Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   customer         Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)

@@ -57,17 +57,40 @@ export class PaymentReceiptController {
       }
       const customerId = appointment.customerId;
 
-      const { paymentMethodId, submittedAmount, receiptImageUrl, receiptImagePublicId, customerNote } = req.body;
+      const {
+        paymentMethodId,
+        submittedAmount,
+        receiptImageUrl,
+        receiptImagePublicId,
+        receiptUrl,
+        customerNote,
+      } = req.body;
 
       const receipt = await paymentReceiptService.submitReceipt(appointmentId, customerId, {
         paymentMethodId,
         submittedAmount,
         receiptImageUrl,
         receiptImagePublicId,
+        receiptUrl,
         customerNote,
       });
 
-      res.status(201).json(successResponse('Receipt submitted for verification', receipt));
+      const state = (receipt as any)?.verificationState as string | undefined;
+      const statusCode = state === 'VERIFICATION_PENDING' ? 202 : 201;
+      const message =
+        state === 'PAYMENT_SUCCESSFUL'
+          ? 'Payment verified and appointment confirmed'
+          : state === 'VERIFICATION_PENDING'
+            ? 'Receipt submitted — verification in progress'
+            : state === 'REQUIRES_REVIEW'
+              ? 'Receipt submitted — requires manual review'
+              : state === 'PAYMENT_UNSUCCESSFUL'
+                ? 'Receipt could not be verified'
+                : state === 'PROVIDER_UNAVAILABLE'
+                  ? 'Receipt submitted — verification provider temporarily unavailable'
+                  : 'Receipt submitted for verification';
+
+      res.status(statusCode).json(successResponse(message, receipt));
     } catch (err) {
       next(err);
     }

@@ -23,6 +23,7 @@ const customer_appointment_routes_1 = __importDefault(require("../modules/custom
 const public_booking_routes_1 = __importDefault(require("../modules/appointment/routes/public-booking.routes"));
 const customer_confirmation_routes_1 = __importDefault(require("../modules/appointment/routes/customer-confirmation.routes"));
 const refund_request_routes_1 = __importDefault(require("../modules/payment/routes/refund-request.routes"));
+const links_webhook_routes_1 = __importDefault(require("../modules/payment/routes/links-webhook.routes"));
 const public_feedback_routes_1 = __importDefault(require("../modules/feedback/routes/public-feedback.routes"));
 const admin_feedback_routes_1 = __importDefault(require("../modules/feedback/routes/admin-feedback.routes"));
 const expense_routes_1 = __importDefault(require("../modules/finance/routes/expense.routes"));
@@ -48,6 +49,7 @@ router.use(`/customer`, customer_appointment_routes_1.default);
 router.use(`/public`, public_booking_routes_1.default);
 router.use(`/public`, customer_confirmation_routes_1.default);
 router.use(`/`, refund_request_routes_1.default);
+router.use(`/payments`, links_webhook_routes_1.default);
 router.use(`/feedback`, public_feedback_routes_1.default);
 router.use(`/`, admin_feedback_routes_1.default);
 router.use(`/`, finance_report_routes_1.default);

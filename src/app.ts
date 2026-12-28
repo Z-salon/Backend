@@ -9,6 +9,7 @@ import routes from './routes';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler';
 import { connectRedis } from './config/redis';
 import { registerScheduledJobs } from './config/scheduler';
+import { telegramBotService } from './modules/telegram/services/telegram-bot.service';
 
 const app = express();
 
@@ -21,7 +22,11 @@ app.use(cors({
   credentials: config.cors.credentials,
 }));
 
-app.use(express.json());
+app.use(express.json({
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser(config.cookie.secret));
 
@@ -39,6 +44,27 @@ app.use(config.apiPrefix, routes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
+async function syncTelegramWebhook(): Promise<void> {
+  const { botToken, webhookUrl, webhookSecret } = config.telegram;
+  if (!botToken || !webhookUrl || !webhookSecret) {
+    console.warn('⚠️ Telegram webhook not auto-registered (missing TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_URL, or TELEGRAM_WEBHOOK_SECRET)');
+    return;
+  }
+
+  if (!webhookUrl.startsWith('https://')) {
+    console.warn('⚠️ Telegram webhook not auto-registered (TELEGRAM_WEBHOOK_URL must use HTTPS)');
+    return;
+  }
+
+  try {
+    await telegramBotService.setWebhook(webhookUrl, webhookSecret);
+    console.log(`✅ Telegram webhook registered: ${webhookUrl}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error(`❌ Failed to register Telegram webhook: ${message}`);
+  }
+}
+
 export async function startServer(): Promise<void> {
   // await connectRedis();
   // await registerScheduledJobs();
@@ -50,6 +76,7 @@ export async function startServer(): Promise<void> {
       console.log(`📖 Swagger docs available at http://localhost:${config.port}/docs`);
       const address = server.address();
       console.log(`🔍 Actual server address:`, address);
+      void syncTelegramWebhook();
       resolve();
     });
     

@@ -4,6 +4,8 @@ import { auditLogService } from '../../business/services/audit-log.service';
 import { AppointmentStatus, AppointmentActorType, PaymentVerificationStatus } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { appointmentReminderService } from '../../appointment/services/appointment-reminder.service';
+import { paymentVerificationService, type VerificationState } from './payment-verification.service';
+import { linksEtClient } from './links-et.client';
 
 export class PaymentReceiptService {
   /**
@@ -37,6 +39,7 @@ export class PaymentReceiptService {
       submittedAmount?: number;
       receiptImageUrl: string;
       receiptImagePublicId?: string;
+      receiptUrl?: string;
       customerNote?: string;
     }
   ) {
@@ -59,9 +62,12 @@ export class PaymentReceiptService {
       throw ApiError.badRequest(`Cannot submit a receipt for an appointment in ${appointment.status} status`);
     }
 
-    // Block if already has a PENDING or APPROVED receipt
+    // Block if already has an active receipt (PENDING, MANUAL_REVIEW, or APPROVED)
     const hasActiveReceipt = appointment.paymentReceipts.some(
-      r => r.status === PaymentVerificationStatus.APPROVED || r.status === PaymentVerificationStatus.PENDING
+      (r) =>
+        r.status === PaymentVerificationStatus.APPROVED ||
+        r.status === PaymentVerificationStatus.PENDING ||
+        r.status === PaymentVerificationStatus.MANUAL_REVIEW
     );
 
     if (hasActiveReceipt) {
@@ -81,6 +87,13 @@ export class PaymentReceiptService {
       throw ApiError.badRequest('A valid receipt image URL is required');
     }
 
+    // Validate optional links.et verification URL if explicitly supplied
+    if (data.receiptUrl !== undefined && !data.receiptUrl.startsWith('http')) {
+      throw ApiError.badRequest('A valid receipt verification URL is required');
+    }
+
+    const expectedAmount = paymentVerificationService.resolveExpectedAmount(appointment);
+
     const receipt = await prisma.paymentReceipt.create({
       data: {
         appointmentId,
@@ -88,7 +101,7 @@ export class PaymentReceiptService {
         businessId: appointment.businessId,
         branchId: appointment.branchId,
         paymentMethodId: data.paymentMethodId,
-        expectedAmount: appointment.totalAmount,
+        expectedAmount,
         submittedAmount: data.submittedAmount
           ? new Prisma.Decimal(data.submittedAmount.toString())
           : null,
@@ -101,6 +114,22 @@ export class PaymentReceiptService {
         paymentMethod: { select: { name: true, type: true } },
       },
     });
+
+    // When links.et is configured, automatically verify the submitted receipt URL
+    // (explicit `receiptUrl` takes precedence over `receiptImageUrl`).
+    const verificationUrl = data.receiptUrl ?? (linksEtClient.isConfigured() ? data.receiptImageUrl : null);
+    if (verificationUrl && linksEtClient.isConfigured()) {
+      const outcome = await paymentVerificationService.verifySubmittedReceipt(
+        receipt.id,
+        verificationUrl
+      );
+      const finalReceipt = outcome.receipt ?? receipt;
+      return {
+        ...finalReceipt,
+        verificationState: outcome.verificationState as VerificationState,
+        ...(outcome.reason ? { verificationReason: outcome.reason } : {}),
+      };
+    }
 
     return receipt;
   }
@@ -121,7 +150,15 @@ export class PaymentReceiptService {
   ) {
     const appointment = await prisma.appointment.findUnique({
       where: { id: appointmentId },
-      include: { paymentReceipts: { where: { status: PaymentVerificationStatus.PENDING } } },
+      include: {
+        paymentReceipts: {
+          where: {
+            status: {
+              in: [PaymentVerificationStatus.PENDING, PaymentVerificationStatus.MANUAL_REVIEW],
+            },
+          },
+        },
+      },
     });
 
     if (!appointment || appointment.businessId !== businessId) {
@@ -149,7 +186,12 @@ export class PaymentReceiptService {
 
     return prisma.$transaction(async (tx) => {
       const claimed = await tx.paymentReceipt.updateMany({
-        where: { id: receipt.id, status: PaymentVerificationStatus.PENDING },
+        where: {
+          id: receipt.id,
+          status: {
+            in: [PaymentVerificationStatus.PENDING, PaymentVerificationStatus.MANUAL_REVIEW],
+          },
+        },
         data: {
           status:
             data.action === 'APPROVE'
@@ -340,7 +382,9 @@ export class PaymentReceiptService {
   async listPendingReceipts(businessId: string, branchId?: string) {
     const where: any = {
       businessId,
-      status: PaymentVerificationStatus.PENDING,
+      status: {
+        in: [PaymentVerificationStatus.PENDING, PaymentVerificationStatus.MANUAL_REVIEW],
+      },
     };
     if (branchId) where.branchId = branchId;
 

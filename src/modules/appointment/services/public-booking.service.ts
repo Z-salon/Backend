@@ -66,6 +66,7 @@ export class PublicBookingService {
       submittedAmount?: number;
       receiptImageUrl: string;
       receiptImagePublicId: string;
+      receiptUrl?: string;
       customerNote?: string;
     }
   ) {
@@ -87,6 +88,7 @@ export class PublicBookingService {
       submittedAmount: input.submittedAmount,
       receiptImageUrl: input.receiptImageUrl,
       receiptImagePublicId: input.receiptImagePublicId,
+      receiptUrl: input.receiptUrl,
       customerNote: input.customerNote,
     });
   }
