@@ -693,7 +693,7 @@ async registerInvitation(
       throw new ApiError(409, 'Phone number is already in use.', ErrorCodes.USER_ALREADY_EXISTS);
     }
 
-    await otpService.requestOtp(normalizedPhone, 'PHONE_CHANGE');
+    await otpService.requestOtp(normalizedPhone, 'PHONE_CHANGE', undefined, undefined, userId);
   }
 
   async changePhoneVerify(userId: string, newPhone: string, otp: string): Promise<void> {

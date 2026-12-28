@@ -11,6 +11,44 @@ export interface TelegramApiResponse<T = unknown> {
   description?: string;
 }
 
+export interface TelegramSendMessageResult {
+  messageId: string | null;
+}
+
+/**
+ * Classify a Telegram API failure so callers know whether retrying makes sense
+ * and whether the recipient blocked the bot or deactivated their account.
+ */
+function classifyTelegramFailure(
+  errorCode: number | undefined,
+  description: string | undefined
+): { permanent: boolean; isBlockedOrUnavailable: boolean } {
+  const desc = (description ?? '').toLowerCase();
+
+  if (errorCode === 403) {
+    return { permanent: true, isBlockedOrUnavailable: true };
+  }
+
+  if (
+    errorCode === 400 &&
+    (desc.includes('chat not found') ||
+      desc.includes('user is deactivated') ||
+      desc.includes('peer_id_invalid'))
+  ) {
+    return { permanent: true, isBlockedOrUnavailable: true };
+  }
+
+  if (errorCode === 429 || (typeof errorCode === 'number' && errorCode >= 500)) {
+    return { permanent: false, isBlockedOrUnavailable: false };
+  }
+
+  if (typeof errorCode === 'number' && errorCode >= 400) {
+    return { permanent: true, isBlockedOrUnavailable: false };
+  }
+
+  return { permanent: false, isBlockedOrUnavailable: false };
+}
+
 /**
  * Thin client for the centralized Z-Salon Telegram Bot API.
  *
@@ -72,14 +110,17 @@ export class TelegramBotService {
       const data = (await response.json()) as TelegramApiResponse<T>;
 
       if (!response.ok || !data.ok) {
+        const errorCode = data.error_code ?? response.status;
+        const classification = classifyTelegramFailure(errorCode, data.description);
         throw new ApiError(
           502,
-          `Telegram API ${method} failed (status ${response.status})`,
+          `Telegram API ${method} failed (status ${errorCode})`,
           ErrorCodes.TELEGRAM_API_ERROR,
           {
             method,
-            telegramErrorCode: data.error_code,
+            telegramErrorCode: errorCode,
             description: data.description,
+            ...classification,
           }
         );
       }
@@ -98,18 +139,23 @@ export class TelegramBotService {
         502,
         `Telegram API ${method} failed (${reason})`,
         ErrorCodes.TELEGRAM_API_ERROR,
-        { method }
+        { method, permanent: false, isBlockedOrUnavailable: false }
       );
     } finally {
       clearTimeout(timeoutId);
     }
   }
 
-  async sendMessage(chatId: string, text: string): Promise<void> {
-    await this.callApi('sendMessage', {
+  async sendMessage(chatId: string, text: string): Promise<TelegramSendMessageResult> {
+    const response = await this.callApi<{ message_id?: number }>('sendMessage', {
       chat_id: chatId,
       text,
     });
+    const messageId =
+      response?.result?.message_id !== undefined
+        ? String(response.result.message_id)
+        : null;
+    return { messageId };
   }
 
   /**

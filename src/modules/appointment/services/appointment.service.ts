@@ -17,7 +17,7 @@ import {
 } from '../types';
 import { AppointmentStatus, BookingSource, AppointmentActorType, EmployeeAssignmentMode, CustomerConfirmationStatus, RefundPolicyType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
-import { sendAppointmentConfirmationSms } from '../../auth/sms/sms.service';
+import { telegramNotificationService } from '../../telegram/services/telegram-notification.service';
 import { feedbackRequestService } from '../../feedback/services/feedback-request.service';
 import { appointmentReminderService } from './appointment-reminder.service';
 import { appointmentActionTokenService } from './appointment-action-token.service';
@@ -271,7 +271,7 @@ export class AppointmentService {
         console.error('Failed to send booking notification', err);
       });
     } else if (initialStatus === AppointmentStatus.CONFIRMED) {
-      await this.sendConfirmationSms(customer, appointment.scheduledStart, appointment.scheduledEnd);
+      await this.sendConfirmationNotification(appointment.id);
     }
 
     return this.getAppointmentById(appointment.id, businessId);
@@ -453,13 +453,11 @@ export class AppointmentService {
     // (it will simply be ignored by the refund calculation).
   }
 
-  private async sendConfirmationSms(customer: any, scheduledStart: Date, scheduledEnd: Date): Promise<void> {
+  private async sendConfirmationNotification(appointmentId: string): Promise<void> {
     try {
-      const phone = customer?.phones?.find((p: any) => p.isPrimary)?.phone || customer?.phones?.[0]?.phone;
-      if (!phone) return;
-      await sendAppointmentConfirmationSms(phone, scheduledStart, scheduledEnd);
+      await telegramNotificationService.notifyAppointmentConfirmed(appointmentId);
     } catch (err) {
-      console.error('Failed to send appointment confirmation SMS', err);
+      console.error('Failed to send appointment confirmation notification', err);
     }
   }
 

@@ -456,7 +456,7 @@ class AuthService {
             if (duplicateUser && duplicateUser.id !== userId) {
                 throw new api_error_1.ApiError(409, 'Phone number is already in use.', api_error_1.ErrorCodes.USER_ALREADY_EXISTS);
             }
-            yield otp_service_1.otpService.requestOtp(normalizedPhone, 'PHONE_CHANGE');
+            yield otp_service_1.otpService.requestOtp(normalizedPhone, 'PHONE_CHANGE', undefined, undefined, userId);
         });
     }
     changePhoneVerify(userId, newPhone, otp) {

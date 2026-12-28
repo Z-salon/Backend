@@ -31,8 +31,8 @@ const envSchema = zod_1.z.object({
     RATE_LIMIT_WINDOW_MS: zod_1.z.coerce.number().int().default(900000),
     RATE_LIMIT_MAX_REQUESTS: zod_1.z.coerce.number().int().default(100),
     SESSION_CLEANUP_INTERVAL_MINUTES: zod_1.z.coerce.number().int().default(60),
-    // SMS provider. Only 'console' is implemented; production delivery is not
-    // enabled until a real provider is added to createSmsProvider().
+    // SMS provider (used ONLY for new-user invitation links; OTPs and all
+    // notifications are delivered via Telegram). Only 'console' is implemented.
     SMS_PROVIDER: zod_1.z.enum(['console']).default('console'),
     // Durable appointment reminder worker (PostgreSQL-backed, see
     // src/workers/reminder-worker.ts).

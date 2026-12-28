@@ -38,8 +38,8 @@ const envSchema = z.object({
 
   SESSION_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().default(60),
 
-  // SMS provider. Only 'console' is implemented; production delivery is not
-  // enabled until a real provider is added to createSmsProvider().
+  // SMS provider (used ONLY for new-user invitation links; OTPs and all
+  // notifications are delivered via Telegram). Only 'console' is implemented.
   SMS_PROVIDER: z.enum(['console']).default('console'),
 
   // Durable appointment reminder worker (PostgreSQL-backed, see

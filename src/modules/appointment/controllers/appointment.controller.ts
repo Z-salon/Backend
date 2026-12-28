@@ -4,7 +4,7 @@ import { successResponse } from '../../../utils/api-response';
 import { normalizePhone } from '../../../utils/phone';
 import { prisma } from '../../../libs/prisma';
 import { appointmentActionTokenService } from '../services/appointment-action-token.service';
-import { buildConfirmationUrl } from '../../auth/sms/sms.service';
+import { buildConfirmationUrl } from '../../telegram/telegram.utils';
 import { config } from '../../../config/env';
 
 export class AppointmentController {

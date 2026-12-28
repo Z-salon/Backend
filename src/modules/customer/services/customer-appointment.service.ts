@@ -6,24 +6,19 @@ import { availabilityService } from '../../services/availability/availability.se
 import { appointmentService } from '../../appointment/services/appointment.service';
 import { appointmentReminderService } from '../../appointment/services/appointment-reminder.service';
 import { appointmentActionTokenService } from '../../appointment/services/appointment-action-token.service';
-import { sendAppointmentCancellationSms } from '../../auth/sms/sms.service';
+import { telegramNotificationService } from '../../telegram/services/telegram-notification.service';
 import { calculateRefundOnCancellation } from '../../payment/services/refund-policy.service';
 
 export class CustomerAppointmentService {
   /**
-   * Best-effort SMS notification of a cancellation. Never fails the caller.
+   * Best-effort Telegram notification of a cancellation to customer, assigned
+   * staff, and salon owners/admins. Never fails the caller.
    */
-  private async sendCancellationSms(customerId: string, scheduledStart: Date, reason?: string): Promise<void> {
+  private async sendCancellationNotification(appointmentId: string, reason?: string): Promise<void> {
     try {
-      const customer = await prisma.customer.findUnique({
-        where: { id: customerId },
-        include: { phones: { where: { isPrimary: true }, take: 1 } },
-      });
-      const phone = customer?.phones[0]?.phone;
-      if (!phone) return;
-      await sendAppointmentCancellationSms(phone, scheduledStart, reason);
+      await telegramNotificationService.notifyAppointmentCancelledByCustomer(appointmentId, reason);
     } catch (err) {
-      console.error('Failed to send appointment cancellation SMS', err);
+      console.error('Failed to send appointment cancellation notification', err);
     }
   }
 
@@ -340,9 +335,10 @@ export class CustomerAppointmentService {
       await appointmentActionTokenService.revokeForAppointment(tx, appointmentId);
     });
 
-    // Notify the customer (best-effort). This is the single notification point for
-    // both the authenticated cancel endpoint and the token-based confirmation link.
-    await this.sendCancellationSms(appointment.customerId, appointment.scheduledStart, reason);
+    // Notify the customer, assigned staff, and salon admins (best-effort).
+    // This is the single notification point for both the authenticated cancel
+    // endpoint and the token-based confirmation link.
+    await this.sendCancellationNotification(appointmentId, reason);
 
     return await prisma.appointment.findUnique({ where: { id: appointmentId }});
   }

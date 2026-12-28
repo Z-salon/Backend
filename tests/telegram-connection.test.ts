@@ -197,6 +197,7 @@ async function runIntegrationTests() {
       throw new Error('Mock Telegram API outage');
     }
     sentMessages.push({ chatId, text });
+    return { messageId: String(sentMessages.length) };
   };
 
   try {

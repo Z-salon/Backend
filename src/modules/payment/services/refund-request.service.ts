@@ -1,7 +1,7 @@
 import { prisma } from '../../../libs/prisma';
 import { ApiError, ErrorCodes } from '../../../utils/api-error';
 import { auditLogService } from '../../business/services/audit-log.service';
-import { sendRefundApprovedSms, sendRefundRejectedSms } from '../../auth/sms/sms.service';
+import { telegramNotificationService } from '../../telegram/services/telegram-notification.service';
 import {
   applyCompletedRefund,
   getAppointmentFinancials,
@@ -312,15 +312,14 @@ export class RefundRequestService {
       return updatedRefund;
     });
 
-    // Best-effort customer notification; never fail an already-committed approval.
-    const phone = refundRequest.appointment.customer.phones[0]?.phone;
-    if (phone) {
-      await sendRefundApprovedSms(
-        phone,
-        toDecimal(updated.approvedAmount ?? updated.requestedAmount).toString(),
-        refundRequest.appointment.scheduledStart
-      ).catch(() => {});
-    }
+    // Best-effort customer notification via Telegram; never fail an already-committed approval.
+    await telegramNotificationService
+      .notifyRefundApproved({
+        customerId: refundRequest.appointment.customer.id,
+        amount: toDecimal(updated.approvedAmount ?? updated.requestedAmount).toString(),
+        scheduledStart: refundRequest.appointment.scheduledStart,
+      })
+      .catch(() => {});
 
     return updated;
   }
@@ -378,15 +377,14 @@ export class RefundRequestService {
       return updatedRefund;
     });
 
-    // Best-effort customer notification; never fail an already-committed rejection.
-    const phone = refundRequest.appointment.customer.phones[0]?.phone;
-    if (phone) {
-      await sendRefundRejectedSms(
-        phone,
-        refundRequest.appointment.scheduledStart,
-        updated.rejectionReason ?? undefined
-      ).catch(() => {});
-    }
+    // Best-effort customer notification via Telegram; never fail an already-committed rejection.
+    await telegramNotificationService
+      .notifyRefundRejected({
+        customerId: refundRequest.appointment.customer.id,
+        scheduledStart: refundRequest.appointment.scheduledStart,
+        rejectionReason: updated.rejectionReason ?? undefined,
+      })
+      .catch(() => {});
 
     return updated;
   }

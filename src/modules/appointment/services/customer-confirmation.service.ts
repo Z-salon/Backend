@@ -4,11 +4,8 @@ import { AppointmentStatus, CustomerConfirmationStatus } from '@prisma/client';
 import { customerAppointmentService } from '../../customer/services/customer-appointment.service';
 import { appointmentActionTokenService } from './appointment-action-token.service';
 import { appointmentReminderService } from './appointment-reminder.service';
-import {
-  buildConfirmationUrl,
-  sendPendingApprovalSms,
-  sendApprovalNotificationSms,
-} from '../../auth/sms/sms.service';
+import { buildConfirmationUrl } from '../../telegram/telegram.utils';
+import { telegramNotificationService } from '../../telegram/services/telegram-notification.service';
 import { config } from '../../../config/env';
 
 const TERMINAL_STATUSES: AppointmentStatus[] = [
@@ -34,16 +31,14 @@ export class CustomerConfirmationService {
    * - CONFIRMED with customer confirmation enabled: approval notification with
    *   the self-service link. Reminders were scheduled by the caller.
    *
-   * Never throws for SMS failures: notification is best-effort and must not roll
-   * back an already-committed appointment.
+   * Never throws for notification failures: delivery is best-effort and must not
+   * roll back an already-committed appointment.
    */
   async dispatchBookingNotification(appointmentId: string): Promise<{ url: string } | null> {
     const appointment = await prisma.appointment.findUnique({
       where: { id: appointmentId },
       include: {
-        customer: { include: { phones: { where: { isPrimary: true }, take: 1 } } },
-        branch: { select: { name: true, timezone: true, bookingConfig: true } },
-        business: { select: { name: true } },
+        branch: { select: { bookingConfig: true } },
       },
     });
 
@@ -51,9 +46,6 @@ export class CustomerConfirmationService {
       throw new ApiError(404, 'Appointment not found', ErrorCodes.NOT_FOUND);
     }
 
-    const phone = appointment.customer.phones[0]?.phone;
-    const branchName = appointment.branch.name || appointment.business.name;
-    const timezone = appointment.branch.timezone;
     const confirmationEnabled = appointment.branch.bookingConfig?.customerConfirmationEnabled ?? false;
 
     const shouldSendPending = appointment.status === AppointmentStatus.PENDING;
@@ -73,19 +65,15 @@ export class CustomerConfirmationService {
     });
     const url = buildConfirmationUrl(config.frontendUrl, token);
 
-    if (!phone) {
-      return { url };
-    }
-
     try {
       if (shouldSendPending) {
-        await sendPendingApprovalSms(phone, url, appointment.scheduledStart, timezone, branchName);
+        await telegramNotificationService.notifyPendingApproval(appointment.id, url);
       } else {
-        await sendApprovalNotificationSms(phone, url, appointment.scheduledStart, timezone, branchName);
+        await telegramNotificationService.notifyApprovalConfirmed(appointment.id, url);
       }
     } catch (error) {
       console.error(
-        'Failed to send booking notification SMS:',
+        'Failed to send booking notification via Telegram:',
         error instanceof Error ? error.message : error
       );
     }

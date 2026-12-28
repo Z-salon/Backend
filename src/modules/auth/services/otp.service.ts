@@ -1,6 +1,6 @@
 import { prisma } from '../../../libs/prisma';
 import { generateOtp, hashOtp, generateVerificationToken, hashVerificationToken, verifyOtp } from '../../../libs/otp';
-import { sendOtpSms } from '../sms/sms.service';
+import { telegramNotificationService } from '../../telegram/services/telegram-notification.service';
 import { normalizePhone } from '../../../utils/phone';
 import { ApiError, ErrorCodes } from '../../../utils/api-error';
 import { config } from '../../../config/env';
@@ -10,7 +10,8 @@ export class OtpService {
     phone: string,
     purpose: 'LOGIN' | 'REGISTRATION' | 'PASSWORD_RESET' | 'PHONE_VERIFICATION' | 'INVITATION_ACCEPTANCE' | 'PHONE_CHANGE',
     ip?: string,
-    userAgent?: string
+    userAgent?: string,
+    userId?: string
   ): Promise<{ otp: string }> {
     const normalizedPhone = normalizePhone(phone);
 
@@ -31,10 +32,24 @@ export class OtpService {
         expiresAt,
         requestIp: ip,
         userAgent,
+        userId: userId ?? null,
       },
     });
 
-    await sendOtpSms(normalizedPhone, otp);
+    await telegramNotificationService
+      .sendOtp({
+        phone: normalizedPhone,
+        otp,
+        purpose,
+        expiresInMinutes: config.otp.expiresInMinutes,
+        userId,
+      })
+      .catch((error) => {
+        console.error(
+          'Failed to send OTP via Telegram:',
+          error instanceof Error ? error.message : 'Unknown error'
+        );
+      });
 
     await this.incrementRateLimitCounters(normalizedPhone, ip);
 

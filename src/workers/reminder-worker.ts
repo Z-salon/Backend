@@ -11,10 +11,8 @@ import { config } from '../config/env';
 import { appointmentReminderService } from '../modules/appointment/services/appointment-reminder.service';
 import { appointmentActionTokenService } from '../modules/appointment/services/appointment-action-token.service';
 import { appointmentExpirationService } from '../modules/appointment/services/appointment-expiration.service';
-import {
-  buildConfirmationUrl,
-  sendAcknowledgementReminderSms,
-} from '../modules/auth/sms/sms.service';
+import { buildConfirmationUrl } from '../modules/telegram/telegram.utils';
+import { telegramNotificationService } from '../modules/telegram/services/telegram-notification.service';
 
 /**
  * Durable appointment reminder worker.
@@ -22,8 +20,8 @@ import {
  * PostgreSQL is the source of truth. The worker polls due `AppointmentReminder`
  * rows, atomically claims a batch with FOR UPDATE SKIP LOCKED (so multiple
  * workers never process the same active job), commits the claim, then performs
- * the external SMS call outside any transaction. Crashed claims are recovered
- * after their lease expires.
+ * the external Telegram Bot API call outside any transaction. Crashed claims are
+ * recovered after their lease expires.
  *
  * Run with: `npm run start:worker` (production) / `npm run start:worker:dev`.
  */
@@ -132,14 +130,13 @@ async function finalizeJob(
 }
 
 type EligibilityResult =
-  | { eligible: true; appointment: any; phone: string | null; branchName: string; timezone: string }
+  | { eligible: true; appointment: any; customerId: string; branchName: string; timezone: string }
   | { eligible: false; reason: string };
 
 async function checkEligibility(job: ClaimedReminder): Promise<EligibilityResult> {
   const appointment = await prisma.appointment.findUnique({
     where: { id: job.appointmentId },
     include: {
-      customer: { include: { phones: { where: { isPrimary: true }, take: 1 } } },
       branch: { select: { name: true, timezone: true, bookingConfig: true } },
       business: { select: { name: true } },
     },
@@ -167,7 +164,7 @@ async function checkEligibility(job: ClaimedReminder): Promise<EligibilityResult
   return {
     eligible: true,
     appointment,
-    phone: appointment.customer.phones[0]?.phone ?? null,
+    customerId: appointment.customerId,
     branchName: appointment.branch.name || appointment.business.name,
     timezone: appointment.branch.timezone,
   };
@@ -182,7 +179,7 @@ export async function processJob(job: ClaimedReminder): Promise<void> {
     return;
   }
 
-  const { appointment, phone, branchName, timezone } = eligibility;
+  const { appointment, customerId, branchName, timezone } = eligibility;
 
   if (job.type === ReminderJobType.DEADLINE_FOLLOWUP) {
     const deadlineAt = new Date(
@@ -195,13 +192,6 @@ export async function processJob(job: ClaimedReminder): Promise<void> {
     return;
   }
 
-  if (!phone) {
-    // Permanent condition: no deliverable recipient. Do not retry.
-    await finalizeJob(job, ReminderJobStatus.FAILED, { lastError: 'NO_CUSTOMER_PHONE' });
-    log('job_failed_permanent', { id: job.id, reason: 'NO_CUSTOMER_PHONE' });
-    return;
-  }
-
   // Issue a fresh, short-lived-capable self-service link for this message.
   const token = await appointmentActionTokenService.issueToken(prisma, {
     id: appointment.id,
@@ -211,14 +201,21 @@ export async function processJob(job: ClaimedReminder): Promise<void> {
   const url = buildConfirmationUrl(config.frontendUrl, token);
 
   try {
-    await sendAcknowledgementReminderSms(
-      phone,
-      url,
-      appointment.scheduledStart,
+    const delivery = await telegramNotificationService.sendAcknowledgementReminder({
+      customerId,
+      appointmentUrl: url,
+      scheduledStart: appointment.scheduledStart,
       timezone,
       branchName,
-      job.type === ReminderJobType.FIRST_REMINDER ? 'FIRST' : 'SECOND'
-    );
+      stage: job.type === ReminderJobType.FIRST_REMINDER ? 'FIRST' : 'SECOND',
+    });
+
+    if (!delivery.delivered) {
+      // Permanent condition: no active Telegram connection for this customer. Do not retry.
+      await finalizeJob(job, ReminderJobStatus.FAILED, { lastError: delivery.reason });
+      log('job_failed_permanent', { id: job.id, reason: delivery.reason });
+      return;
+    }
 
     await prisma.$transaction([
       prisma.reminderDeliveryAttempt.create({
@@ -226,6 +223,7 @@ export async function processJob(job: ClaimedReminder): Promise<void> {
           reminderId: job.id,
           attemptNumber: job.attemptCount + 1,
           status: ReminderDeliveryStatus.SUCCESS,
+          providerMessageId: delivery.messageId,
         },
       }),
       prisma.appointmentReminder.updateMany({
@@ -235,6 +233,7 @@ export async function processJob(job: ClaimedReminder): Promise<void> {
           sentAt: new Date(),
           completedAt: new Date(),
           attemptCount: job.attemptCount + 1,
+          providerMessageId: delivery.messageId,
           claimedAt: null,
           claimedBy: null,
           leaseExpiresAt: null,
@@ -243,7 +242,7 @@ export async function processJob(job: ClaimedReminder): Promise<void> {
       }),
     ]);
 
-    log('job_sent', { id: job.id, type: job.type });
+    log('job_sent', { id: job.id, type: job.type, messageId: delivery.messageId });
   } catch (error) {
     const kind = classifyError(error);
     const attempt = job.attemptCount + 1;

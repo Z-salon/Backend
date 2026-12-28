@@ -276,18 +276,13 @@ export class PaymentReceiptService {
           });
 
         if (!notification) {
-          const customer = await prisma.customer.findUnique({
-            where: { id: appointment.customerId },
-            include: { phones: true },
-          });
-          const phone = customer?.phones.find((p) => p.isPrimary)?.phone || customer?.phones[0]?.phone;
-          if (phone) {
-            try {
-              const { sendAppointmentConfirmationSms } = await import('../../auth/sms/sms.service');
-              await sendAppointmentConfirmationSms(phone, appointment.scheduledStart, appointment.scheduledEnd);
-            } catch (err) {
-              console.error('Failed to send confirmation SMS after receipt approval', err);
-            }
+          try {
+            const { telegramNotificationService } = await import(
+              '../../telegram/services/telegram-notification.service'
+            );
+            await telegramNotificationService.notifyAppointmentConfirmed(appointmentId);
+          } catch (err) {
+            console.error('Failed to send confirmation notification after receipt approval', err);
           }
         }
       }

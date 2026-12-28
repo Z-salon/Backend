@@ -11,7 +11,7 @@ import {
   buildFeedbackUrl,
   buildFeedbackQrUrl,
 } from '../../../utils/feedback-token';
-import { sendFeedbackRequestSms } from '../../auth/sms/sms.service';
+import { telegramNotificationService } from '../../telegram/services/telegram-notification.service';
 import { config } from '../../../config/env';
 import { feedbackAccessService } from './feedback-access.service';
 
@@ -192,10 +192,14 @@ export class FeedbackRequestService {
         .catch(() => {});
     }
 
-    const phone = appointment.customer?.phones[0]?.phone;
-    if (phone) {
+    if (appointment.customerId) {
       const feedbackUrl = buildFeedbackUrl(config.frontendUrl, rawToken);
-      await sendFeedbackRequestSms(phone, feedbackUrl).catch(() => {});
+      await telegramNotificationService
+        .notifyFeedbackRequest({
+          customerId: appointment.customerId,
+          feedbackUrl,
+        })
+        .catch(() => {});
     }
 
     return { request, rawToken };

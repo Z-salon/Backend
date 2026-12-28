@@ -12,12 +12,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.otpService = exports.OtpService = void 0;
 const prisma_1 = require("../../../libs/prisma");
 const otp_1 = require("../../../libs/otp");
-const sms_service_1 = require("../sms/sms.service");
+const telegram_notification_service_1 = require("../../telegram/services/telegram-notification.service");
 const phone_1 = require("../../../utils/phone");
 const api_error_1 = require("../../../utils/api-error");
 const env_1 = require("../../../config/env");
 class OtpService {
-    requestOtp(phone, purpose, ip, userAgent) {
+    requestOtp(phone, purpose, ip, userAgent, userId) {
         return __awaiter(this, void 0, void 0, function* () {
             const normalizedPhone = (0, phone_1.normalizePhone)(phone);
             yield this.checkRateLimits(normalizedPhone, ip);
@@ -34,9 +34,20 @@ class OtpService {
                     expiresAt,
                     requestIp: ip,
                     userAgent,
+                    userId: userId !== null && userId !== void 0 ? userId : null,
                 },
             });
-            yield (0, sms_service_1.sendOtpSms)(normalizedPhone, otp);
+            yield telegram_notification_service_1.telegramNotificationService
+                .sendOtp({
+                phone: normalizedPhone,
+                otp,
+                purpose,
+                expiresInMinutes: env_1.config.otp.expiresInMinutes,
+                userId,
+            })
+                .catch((error) => {
+                console.error('Failed to send OTP via Telegram:', error instanceof Error ? error.message : 'Unknown error');
+            });
             yield this.incrementRateLimitCounters(normalizedPhone, ip);
             return { otp };
         });
